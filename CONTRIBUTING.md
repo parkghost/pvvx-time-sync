@@ -18,7 +18,7 @@ Bluetooth problems much easier to track down.
    uv run pre-commit install
    ```
 
-3. Make your change, with tests. Protocol code (`protocol.py`, `client.py`)
+3. Make your change, with tests. Protocol code (`protocol.py`, `firmware.py`, `client.py`)
    has no Home Assistant dependency and is tested against the fake device in
    `tests/fakes.py`.
 4. Run the checks:

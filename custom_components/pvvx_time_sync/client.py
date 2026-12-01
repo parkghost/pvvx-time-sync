@@ -17,6 +17,7 @@ from typing import Protocol, Self
 
 from bleak.exc import BleakCharacteristicNotFoundError
 
+from .firmware import FIRMWARES, PVVX_FIRMWARE_SIGNATURE, Firmware
 from .protocol import (
     CMD_DEV_ID,
     CMD_UTC_TIME,
@@ -26,15 +27,12 @@ from .protocol import (
     encode_get_device_id,
     encode_get_time,
     encode_set_time,
-    resolve_model,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-CMD_CHAR_UUID = "00001f1f-0000-1000-8000-00805f9b34fb"
 MODEL_NUMBER_UUID = "00002a24-0000-1000-8000-00805f9b34fb"
 FIRMWARE_REVISION_UUID = "00002a26-0000-1000-8000-00805f9b34fb"
-PVVX_FIRMWARE_SIGNATURE = "github.com/pvvx"
 
 # A write sent right after connecting can be dropped, so idempotent commands
 # are resent when no answer arrives in time.
@@ -46,7 +44,7 @@ CONFIRM_TOLERANCE = 1
 
 
 class NotPvvxDeviceError(PvvxError):
-    """The device does not run pvvx firmware with the command characteristic."""
+    """The device does not run pvvx firmware with a known command characteristic."""
 
 
 class NoResponseError(PvvxError):
@@ -106,7 +104,7 @@ class SyncResult:
 
 
 class _Session:
-    """One connection with notifications on the command characteristic."""
+    """One connection; commands need ``open_commands`` first."""
 
     def __init__(
         self, connect: ConnectFn, local_clock: LocalClockFn, name: str
@@ -115,6 +113,7 @@ class _Session:
         self._local_clock = local_clock
         self._name = name
         self._client: GattClient | None = None
+        self._firmware: Firmware | None = None
         self._responses: asyncio.Queue[bytes] = asyncio.Queue()
         # Local-clock send and receive times of the last answered attempt.
         self.last_exchange: tuple[float, float] = (0.0, 0.0)
@@ -123,24 +122,54 @@ class _Session:
         _LOGGER.debug("%s: connecting", self._name)
         self._client = await self._connect()
         _LOGGER.debug("%s: connected", self._name)
-        try:
-            await self._client.start_notify(CMD_CHAR_UUID, self._on_notify)
-        except BleakCharacteristicNotFoundError as err:
-            _LOGGER.debug(
-                "%s: command characteristic missing; clearing service cache",
-                self._name,
-            )
-            # A stale service cache looks the same, so refresh it for next time.
-            if clear_cache := getattr(self._client, "clear_cache", None):
-                await clear_cache()
-            await self._client.disconnect()
-            raise NotPvvxDeviceError(
-                f"command characteristic unavailable: {err}"
-            ) from err
-        except BaseException:
-            await self._client.disconnect()
-            raise
         return self
+
+    async def open_commands(self) -> None:
+        """Subscribe to the command characteristic of the device's family.
+
+        The family is the first in ``FIRMWARES`` whose command characteristic
+        the device has. Call this only once the device is known to run pvvx
+        firmware: other devices may have a characteristic with the same UUID
+        (0xFFF4 is common) that fails in other ways.
+        """
+        assert self._client is not None
+        self._firmware = await self._subscribe()
+        if self._firmware is None:
+            await self.clear_service_cache("no command characteristic")
+            raise NotPvvxDeviceError(
+                "no command characteristic of "
+                + ", ".join(firmware.name for firmware in FIRMWARES)
+            )
+        _LOGGER.debug("%s: %s command protocol", self._name, self._firmware.name)
+
+    async def clear_service_cache(self, reason: str) -> None:
+        """Drop the cached GATT services so the next connection rediscovers them.
+
+        A cache from before pvvx was flashed looks just like a device without
+        pvvx firmware, so every "not pvvx" finding refreshes it.
+        """
+        assert self._client is not None
+        _LOGGER.debug("%s: %s; clearing service cache", self._name, reason)
+        if clear_cache := getattr(self._client, "clear_cache", None):
+            await clear_cache()
+
+    async def _subscribe(self) -> Firmware | None:
+        assert self._client is not None
+        for firmware in FIRMWARES:
+            try:
+                await self._client.start_notify(
+                    firmware.command_char_uuid, self._on_notify
+                )
+            except BleakCharacteristicNotFoundError:
+                continue
+            return firmware
+        return None
+
+    @property
+    def firmware(self) -> Firmware:
+        """The firmware family found when connecting."""
+        assert self._firmware is not None
+        return self._firmware
 
     async def __aexit__(
         self,
@@ -186,7 +215,9 @@ class _Session:
                 attempt,
                 attempts,
             )
-            await self._client.write_gatt_char(CMD_CHAR_UUID, payload, response=False)
+            await self._client.write_gatt_char(
+                self.firmware.command_char_uuid, payload, response=False
+            )
             try:
                 async with asyncio.timeout(RESPONSE_TIMEOUT):
                     data = await self._next_response(cmd)
@@ -246,6 +277,8 @@ class PvvxClient:
         couple of reads, far less than connecting a second time.
         """
         async with _Session(self._connect, self._local_clock, self._name) as session:
+            await self._check_firmware(session)
+            await session.open_commands()
             details = await self._identify(session)
             drift, one_way = await self._measure_drift(session)
             target = await self._write_time(session, one_way)
@@ -253,23 +286,28 @@ class PvvxClient:
             details=details, drift_seconds=drift, written_local_seconds=target
         )
 
-    async def _identify(self, session: _Session) -> DeviceDetails:
+    @staticmethod
+    async def _check_firmware(session: _Session) -> None:
         firmware_string = await session.read(FIRMWARE_REVISION_UUID)
         if not firmware_string or PVVX_FIRMWARE_SIGNATURE not in firmware_string:
+            await session.clear_service_cache("unexpected firmware string")
             raise NotPvvxDeviceError(f"unexpected firmware: {firmware_string!r}")
+
+    async def _identify(self, session: _Session) -> DeviceDetails:
         dis_model = await session.read(MODEL_NUMBER_UUID)
         device_id = decode_device_id(
             await session.request(encode_get_device_id(), CMD_DEV_ID)
         )
         details = DeviceDetails(
-            model=resolve_model(dis_model, device_id),
+            model=session.firmware.resolve_model(dis_model, device_id),
             firmware=device_id.firmware,
             has_hardware_clock=device_id.has_hardware_clock,
         )
         _LOGGER.debug(
-            "%s: %s, firmware %s, %s clock, services 0x%08x",
+            "%s: %s, %s firmware %s, %s clock, services 0x%08x",
             self._name,
             details.model,
+            session.firmware.name,
             details.firmware,
             "hardware" if details.has_hardware_clock else "software",
             device_id.services,

@@ -10,6 +10,7 @@ from custom_components.pvvx_time_sync.client import (
     PvvxClient,
     SyncVerificationError,
 )
+from custom_components.pvvx_time_sync.firmware import THB2
 
 from .fakes import FakeClock, FakePvvxDevice
 
@@ -46,12 +47,37 @@ async def test_sync_rejects_other_firmware_before_writing() -> None:
 
 async def test_sync_rejects_missing_command_characteristic() -> None:
     clock = FakeClock(START)
-    device = FakePvvxDevice(clock, has_command_char=False)
+    device = FakePvvxDevice(clock, command_char=None)
     with pytest.raises(NotPvvxDeviceError):
         await make_client(device, clock).sync_time()
     # The service cache may be stale; the next attempt rediscovers services.
     assert device.cache_cleared
     assert not device.connected
+
+
+async def test_sync_rejects_other_device_whose_characteristic_fails() -> None:
+    clock = FakeClock(START)
+    # Not pvvx, yet it has a 0xFFF4 characteristic that cannot notify.
+    device = FakePvvxDevice(
+        clock,
+        firmware=b"1.0.3",
+        command_char=THB2.command_char_uuid,
+        notify_error=BleakError("Not supported"),
+    )
+    with pytest.raises(NotPvvxDeviceError):
+        await make_client(device, clock).sync_time()
+    assert device.writes == []
+    assert not device.connected
+
+
+async def test_sync_refreshes_stale_service_cache_on_other_firmware() -> None:
+    clock = FakeClock(START)
+    # Services cached from the stock firmware, before pvvx was flashed.
+    device = FakePvvxDevice(clock, firmware=b"1.0.0_0109")
+    with pytest.raises(NotPvvxDeviceError):
+        await make_client(device, clock).sync_time()
+    # The next attempt rediscovers services instead of reading the same cache.
+    assert device.cache_cleared
 
 
 async def test_sync_link_errors_are_not_mistaken_for_other_firmware() -> None:
@@ -68,6 +94,27 @@ async def test_sync_without_model_string_falls_back_to_device_type() -> None:
     device = FakePvvxDevice(clock, device_time=int(START), model=None, hw_version=49)
     details = (await make_client(device, clock).sync_time()).details
     assert details.model == "LYWSD02MMC"
+
+
+async def test_sync_sets_clock_of_thb2_firmware() -> None:
+    clock = FakeClock(START)
+    # TH05F on pvvx/THB2: command characteristic 0xFFF4, no RTC chip.
+    device = FakePvvxDevice(
+        clock,
+        device_time=int(START) - 30,
+        command_char=THB2.command_char_uuid,
+        model=None,
+        hw_version=25,
+        services=0x00C0B9,
+    )
+
+    result = await make_client(device, clock).sync_time()
+
+    assert result.drift_seconds == -30
+    assert device.device_time == result.written_local_seconds
+    assert result.details.model == "TH05F"
+    assert not result.details.has_hardware_clock
+    assert not device.connected
 
 
 async def test_sync_reports_drift_and_writes_on_second_boundary() -> None:

@@ -48,7 +48,7 @@
   "issues": {
     "not_pvvx": {
       "title": "{name} does not run pvvx firmware",
-      "description": "Time sync with {name} stopped: the device does not run pvvx firmware with the command service (0x1F10). Last error: {error}\n\nRemove this entry, or flash pvvx firmware and reload it."
+      "description": "Time sync with {name} stopped: the device does not run a supported pvvx firmware (ATC_MiThermometer, BLE_THSensor or THB2). Last error: {error}\n\nRemove this entry, or flash pvvx firmware and reload it."
     }
   },
   "exceptions": {
