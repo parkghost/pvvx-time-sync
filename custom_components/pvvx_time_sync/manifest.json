@@ -13,6 +13,14 @@
     {
       "connectable": true,
       "local_name": "D02_*"
+    },
+    {
+      "connectable": true,
+      "local_name": "TH04-*"
+    },
+    {
+      "connectable": true,
+      "local_name": "TH05*"
     }
   ],
   "categories": ["diy_makers"],

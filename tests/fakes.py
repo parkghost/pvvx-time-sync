@@ -8,10 +8,10 @@ import struct
 from bleak.exc import BleakCharacteristicNotFoundError
 
 from custom_components.pvvx_time_sync.client import (
-    CMD_CHAR_UUID,
     FIRMWARE_REVISION_UUID,
     MODEL_NUMBER_UUID,
 )
+from custom_components.pvvx_time_sync.firmware import ATC
 
 
 class FakeClock:
@@ -28,7 +28,11 @@ class FakeClock:
 
 
 class FakePvvxDevice:
-    """Answers 0x00 and 0x23 like ATC_MiThermometer firmware."""
+    """Answers 0x00 and 0x23 like pvvx firmware.
+
+    ``command_char`` picks the family (ATC_MiThermometer by default); None
+    leaves the device without any command characteristic.
+    """
 
     def __init__(
         self,
@@ -40,7 +44,7 @@ class FakePvvxDevice:
         hw_version: int = 9,
         services: int = 0x2000,
         latency: float = 0.05,
-        has_command_char: bool = True,
+        command_char: str | None = ATC.command_char_uuid,
         noise: bytes | None = None,
         ignore_set_time: bool = False,
         drop_writes: int = 0,
@@ -53,7 +57,7 @@ class FakePvvxDevice:
         self.hw_version = hw_version
         self.services = services
         self.latency = latency
-        self.has_command_char = has_command_char
+        self.command_char = command_char
         self.noise = noise
         self.ignore_set_time = ignore_set_time
         self.drop_writes = drop_writes
@@ -70,7 +74,7 @@ class FakePvvxDevice:
     async def start_notify(self, char_specifier: str, callback: Callable) -> None:
         if self.notify_error:
             raise self.notify_error
-        if not self.has_command_char:
+        if char_specifier != self.command_char:
             raise BleakCharacteristicNotFoundError(char_specifier)
         self._callback = callback
 
@@ -86,7 +90,7 @@ class FakePvvxDevice:
     async def write_gatt_char(
         self, char_specifier: str, data: bytes, response: bool | None = None
     ) -> None:
-        assert char_specifier == CMD_CHAR_UUID
+        assert char_specifier == self.command_char
         self.clock.now += self.latency
         self.writes.append((self.clock.now, bytes(data), response))
         assert self._callback is not None

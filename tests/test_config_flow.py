@@ -94,8 +94,18 @@ async def test_user_flow_lists_renamed_bthome_devices(hass: HomeAssistant) -> No
     assert result["title"] == "Bedroom clock"
 
 
-async def test_user_flow_matches_default_pvvx_names(hass: HomeAssistant) -> None:
-    with patch_discovered(service_info("ATC_123456", "11:22:33:44:55:66")):
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ATC_123456",  # ATC_MiThermometer
+        "TH05F-A1B2C3",  # THB2
+    ],
+)
+async def test_user_flow_matches_default_pvvx_names(
+    hass: HomeAssistant, name: str
+) -> None:
+    # No BTHome service data: only the default name makes it a candidate.
+    with patch_discovered(service_info(name, "11:22:33:44:55:66")):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": SOURCE_USER}
         )

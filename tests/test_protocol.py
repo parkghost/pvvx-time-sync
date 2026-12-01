@@ -3,12 +3,10 @@
 import pytest
 
 from custom_components.pvvx_time_sync.protocol import (
-    DeviceId,
     ProtocolError,
     decode_device_id,
     decode_time,
     encode_set_time,
-    resolve_model,
 )
 
 
@@ -38,12 +36,3 @@ def test_decode_device_id() -> None:
     assert device_id.hw_version == 9
     assert device_id.firmware == "5.9"
     assert device_id.has_hardware_clock
-
-
-def test_resolve_model_fixes_lywsd02_typo() -> None:
-    assert resolve_model("LYWSDO2MMC", DeviceId(49, 0x59, 0)) == "LYWSD02MMC"
-
-
-def test_resolve_model_falls_back_to_device_type() -> None:
-    assert resolve_model(None, DeviceId(12, 0x59, 0)) == "MJWSD05MMC_EN"
-    assert resolve_model("", DeviceId(250, 0x59, 0)) == "pvvx device 250"

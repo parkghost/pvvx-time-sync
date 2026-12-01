@@ -27,7 +27,8 @@ def default_interval_hours(*, hardware_clock: bool | None) -> int:
     return DEFAULT_INTERVAL_HOURS_SOFTWARE_CLOCK
 
 
-# Default advertised name prefixes of pvvx firmware (ATC_MiThermometer ble.c).
+# Default advertised name prefixes of pvvx firmware: ATC_MiThermometer ble.c,
+# then THB2 thb2_main.c set_def_name() ("<model>-<MAC tail>").
 # Users can rename devices, so these only pre-select candidates.
 PVVX_NAME_PREFIXES = (
     "ATC_",
@@ -53,6 +54,12 @@ PVVX_NAME_PREFIXES = (
     "ZTH_",
     "ZY2_",
     "ZYP_",
+    "BTH01-",
+    "TH04-",
+    "TH05",
+    "THB1-",
+    "THB2-",
+    "THB3-",
 )
 # BTHome v1/v2 and pvvx custom advertising formats.
 PVVX_SERVICE_DATA_UUIDS = (

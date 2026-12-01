@@ -1,7 +1,9 @@
 """pvvx firmware command encoding and decoding.
 
-Pure functions with no Home Assistant or BLE dependencies. Layouts follow
-pvvx/ATC_MiThermometer ``src/cmd_parser.h`` and ``src/cmd_parser.c``.
+Pure functions with no Home Assistant or BLE dependencies. Every pvvx firmware
+family uses these layouts (pvvx/ATC_MiThermometer ``src/cmd_parser.c``,
+pvvx/THB2 ``bthome_phy6222/source/cmd_parser.c``); ``firmware.py`` holds what
+differs between them.
 """
 
 from __future__ import annotations
@@ -18,43 +20,6 @@ TIME_WITH_LAST_SET_LENGTH = 9  # plus [u32 last_set] on time-adjust builds
 
 SERVICE_TIME_ADJUST = 0x00001000
 SERVICE_HARD_CLOCK = 0x00002000
-
-# DEVICE_TYPE ids from app_config.h. LYWSD03MMC reports its board revision
-# in hw_version instead, so the DIS model string takes precedence.
-DEVICE_TYPES: dict[int, str] = {
-    1: "MHO-C401",
-    2: "CGG1-M",
-    6: "CGDK2",
-    7: "CGG1-M 2022",
-    8: "MHO-C401N",
-    9: "MJWSD05MMC",
-    11: "MHO-C122",
-    12: "MJWSD05MMC_EN",
-    13: "MJWSD06MMC",
-    16: "TB03F",
-    17: "TS0201",
-    18: "TNK01",
-    22: "TH03Z",
-    27: "ZTH01",
-    28: "ZTH02",
-    29: "PLM1",
-    30: "ZTH03",
-    31: "LKTMZL02",
-    33: "ZTH05Z",
-    37: "ZY-ZTH02",
-    38: "ZY-ZTH02Pro",
-    39: "ZG-227Z",
-    44: "ZG-303Z",
-    45: "ZBEACON-TH01",
-    46: "ZB-MC",
-    47: "ZBEACON-TH01 v2",
-    49: "LYWSD02MMC",
-    51: "ZG-204ZV",
-    52: "TS0201_WING",
-}
-
-# The firmware ships this DIS model string with a letter O instead of a zero.
-_MODEL_FIXUPS = {"LYWSDO2MMC": "LYWSD02MMC"}
 
 
 class PvvxError(Exception):
@@ -124,11 +89,3 @@ def decode_time(data: bytes) -> TimeReading:
     if len(data) >= TIME_WITH_LAST_SET_LENGTH:
         (last_set,) = struct.unpack_from("<I", data, 5)
     return TimeReading(current=current, last_set=last_set)
-
-
-def resolve_model(dis_model: str | None, device_id: DeviceId) -> str:
-    """Pick a model name, preferring the DIS string over the device type id."""
-    if dis_model:
-        model = dis_model.strip("\x00 ")
-        return _MODEL_FIXUPS.get(model, model)
-    return DEVICE_TYPES.get(device_id.hw_version, f"pvvx device {device_id.hw_version}")
