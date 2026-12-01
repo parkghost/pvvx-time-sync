@@ -162,11 +162,3 @@ automatic syncing stops and a repair issue explains why.
   `custom_components.pvvx_time_sync` and `bleak_retry_connector`, press
   *Sync time*, and attach the log to an
   [issue](https://github.com/parkghost/pvvx-time-sync/issues).
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## License
-
-[MIT](LICENSE)
