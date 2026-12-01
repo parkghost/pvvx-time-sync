@@ -24,6 +24,12 @@ def test_resolve_model_strips_ble_thsensor_offset() -> None:
     assert ATC.resolve_model(None, DeviceId(0x111, 0x47, 0)) == "TS0201"
 
 
+def test_resolve_model_leaves_other_high_type_ids_unknown() -> None:
+    # Only BLE_THSensor's +0x100 is an offset; other high ids are not guessed.
+    assert ATC.resolve_model(None, DeviceId(0x201, 0x59, 0)) == "pvvx device 513"
+    assert THB2.resolve_model(None, DeviceId(0x119, 0x21, 0)) == "pvvx device 281"
+
+
 def test_families_have_distinct_command_characteristics() -> None:
     # The characteristic found on connect is what tells the families apart.
     uuids = [firmware.command_char_uuid for firmware in FIRMWARES]

@@ -105,7 +105,11 @@ async def test_user_flow_matches_default_pvvx_names(
     hass: HomeAssistant, name: str
 ) -> None:
     # No BTHome service data: only the default name makes it a candidate.
-    with patch_discovered(service_info(name, "11:22:33:44:55:66")):
+    # A name that merely starts like a THB2 model is not one.
+    with patch_discovered(
+        service_info(name, "11:22:33:44:55:66"),
+        service_info("TH05Y stock", "11:22:33:44:55:77"),
+    ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": SOURCE_USER}
         )

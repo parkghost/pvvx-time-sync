@@ -35,7 +35,7 @@ Any device running one of these pvvx firmwares:
 |---|---|---|
 | [ATC_MiThermometer](https://github.com/pvvx/ATC_MiThermometer) | Xiaomi MJWSD05MMC, LYWSD02MMC, LYWSD03MMC (clock screen on), MHO-C401 | 4.6 |
 | [BLE_THSensor](https://github.com/pvvx/BLE_THSensor) | Tuya TS0201 | 4.7 |
-| [THB2](https://github.com/pvvx/THB2) | Tuya TH05F, TH05, TH04 | 1.0 |
+| [THB2](https://github.com/pvvx/THB2) | Tuya TH05F, TH05, TH04 | 1.0 (TH05F: 1.4) |
 
 Older versions fail to sync with *no response to command 0x00*; update the
 firmware with pvvx's web flasher. On ATC_MiThermometer 4.6 every device looks
@@ -78,8 +78,8 @@ your Home Assistant configuration and restart Home Assistant.
 [![Open your Home Assistant instance and start setting up pvvx BLE Time Sync.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=pvvx_time_sync)
 
 - **Discovered automatically:** clocks advertising their default names
-  (`BTH_…`, `BTE_…`, `D02_…`, `TH04-…`, `TH05…`) appear under
-  *Settings → Devices & services → Discovered*.
+  (`BTH_…`, `BTE_…`, `D02_…`, `TH04-…`, `TH05-…`, `TH05D-…`, `TH05F-…`)
+  appear under *Settings → Devices & services → Discovered*.
 - **Added by hand:** for renamed or other pvvx devices, click the button above
   (or *Add integration → pvvx BLE Time Sync*) and pick the device from the
   nearby ones.

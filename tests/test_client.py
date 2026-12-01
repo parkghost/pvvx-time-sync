@@ -70,6 +70,16 @@ async def test_sync_rejects_other_device_whose_characteristic_fails() -> None:
     assert not device.connected
 
 
+async def test_sync_refreshes_stale_service_cache_on_other_firmware() -> None:
+    clock = FakeClock(START)
+    # Services cached from the stock firmware, before pvvx was flashed.
+    device = FakePvvxDevice(clock, firmware=b"1.0.0_0109")
+    with pytest.raises(NotPvvxDeviceError):
+        await make_client(device, clock).sync_time()
+    # The next attempt rediscovers services instead of reading the same cache.
+    assert device.cache_cleared
+
+
 async def test_sync_link_errors_are_not_mistaken_for_other_firmware() -> None:
     clock = FakeClock(START)
     device = FakePvvxDevice(clock, notify_error=BleakError("proxy disconnected"))

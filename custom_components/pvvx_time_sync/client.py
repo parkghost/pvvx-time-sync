@@ -135,17 +135,23 @@ class _Session:
         assert self._client is not None
         self._firmware = await self._subscribe()
         if self._firmware is None:
-            _LOGGER.debug(
-                "%s: no command characteristic; clearing service cache", self._name
-            )
-            # A stale service cache looks the same, so refresh it for next time.
-            if clear_cache := getattr(self._client, "clear_cache", None):
-                await clear_cache()
+            await self.clear_service_cache("no command characteristic")
             raise NotPvvxDeviceError(
                 "no command characteristic of "
                 + ", ".join(firmware.name for firmware in FIRMWARES)
             )
         _LOGGER.debug("%s: %s command protocol", self._name, self._firmware.name)
+
+    async def clear_service_cache(self, reason: str) -> None:
+        """Drop the cached GATT services so the next connection rediscovers them.
+
+        A cache from before pvvx was flashed looks just like a device without
+        pvvx firmware, so every "not pvvx" finding refreshes it.
+        """
+        assert self._client is not None
+        _LOGGER.debug("%s: %s; clearing service cache", self._name, reason)
+        if clear_cache := getattr(self._client, "clear_cache", None):
+            await clear_cache()
 
     async def _subscribe(self) -> Firmware | None:
         assert self._client is not None
@@ -284,6 +290,7 @@ class PvvxClient:
     async def _check_firmware(session: _Session) -> None:
         firmware_string = await session.read(FIRMWARE_REVISION_UUID)
         if not firmware_string or PVVX_FIRMWARE_SIGNATURE not in firmware_string:
+            await session.clear_service_cache("unexpected firmware string")
             raise NotPvvxDeviceError(f"unexpected firmware: {firmware_string!r}")
 
     async def _identify(self, session: _Session) -> DeviceDetails:

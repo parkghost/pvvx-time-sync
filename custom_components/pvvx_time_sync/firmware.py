@@ -26,6 +26,8 @@ class Firmware:
     name: str
     command_char_uuid: str
     device_types: Mapping[int, str]
+    # Offsets some builds add to the type id in hw_version.
+    type_id_offsets: tuple[int, ...] = (0,)
 
     def resolve_model(self, dis_model: str | None, device_id: DeviceId) -> str:
         """Pick a model name, preferring the DIS string over the device type id."""
@@ -33,11 +35,10 @@ class Firmware:
             model = dis_model.strip("\x00 ")
             return _MODEL_FIXUPS.get(model, model)
         hw_version = device_id.hw_version
-        # BLE_THSensor reports its ATC_MiThermometer type id plus 0x100.
-        model = self.device_types.get(hw_version) or self.device_types.get(
-            hw_version & 0xFF
-        )
-        return model or f"pvvx device {hw_version}"
+        for offset in self.type_id_offsets:
+            if model := self.device_types.get(hw_version - offset):
+                return model
+        return f"pvvx device {hw_version}"
 
 
 # Telink chips: pvvx/ATC_MiThermometer, and pvvx/BLE_THSensor merged into it.
@@ -77,6 +78,8 @@ ATC = Firmware(
         51: "ZG-204ZV",
         52: "TS0201_WING",
     },
+    # BLE_THSensor reports its type id plus 0x100.
+    type_id_offsets=(0, 0x100),
 )
 
 # PHY62x2 chips: pvvx/THB2. DEVICE ids from bthome_phy6222/source/config.h,

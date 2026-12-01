@@ -20,7 +20,15 @@
     },
     {
       "connectable": true,
-      "local_name": "TH05*"
+      "local_name": "TH05-*"
+    },
+    {
+      "connectable": true,
+      "local_name": "TH05D-*"
+    },
+    {
+      "connectable": true,
+      "local_name": "TH05F-*"
     }
   ],
   "categories": ["diy_makers"],
